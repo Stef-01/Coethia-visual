@@ -102,7 +102,7 @@ and the data table as the accessible surface.
 - "Read the data as a table" carries every figure in the chart, as a real table.
 - All motion honours `prefers-reduced-motion`: movement snaps, including the largest camera
   moves, while scene changes still dissolve over 160ms so nothing hard-cuts.
-- The three explainers share one motion system — curves, durations, staggers and helpers —
+- The three explainers share one motion system (curves, durations, staggers and helpers),
   specified in [`docs/motion-system.md`](docs/motion-system.md). `node motion-lint.js` checks
   in a fraction of a second, with no browser, that every copy is identical and that no
   transition falls back to d3's default curve or a literal timing.

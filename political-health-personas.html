@@ -164,7 +164,7 @@ h1{
 }
 .deck{
   font-family:var(--serif); font-weight:500; font-size:clamp(20px,2.4vw,30px);
-  line-height:1.16; color:var(--ink); margin:0 auto 44px; max-width:700px; text-wrap:balance;
+  line-height:1.3; color:var(--ink); margin:0 auto 44px; max-width:700px; text-wrap:balance;
 }
 .portrait-row{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-bottom:48px}
 .portrait-row svg{transition:transform .18s cubic-bezier(.16,1,.3,1)}
@@ -446,23 +446,27 @@ h1{
    last so it settles the earlier per-rule values without editing each one. */
 :root{
   --ease-out:cubic-bezier(.16,1,.3,1);    /* E_ENTER */
-  --ease-in:cubic-bezier(.3,0,.8,.15);    /* E_EXIT */
-  --ease-move:cubic-bezier(.65,0,.35,1);  /* E_MOVE */
+  --ease-exit:cubic-bezier(.33,1,.68,1);  /* E_EXIT */
+  --ease-move:cubic-bezier(.77,0,.175,1); /* E_MOVE */
   --t-tap:.14s; --t-quick:.24s; --t-base:.4s; --t-enter:.62s;
 }
-/* colour answers use the entrance curve too, not the browser's generic 'ease' */
-.masthead .wordmark span,.mastnav a,.piece h2 .tlink,.step .src a{
-  transition:color var(--t-quick) var(--ease-out)}
-.datatable tbody tr{transition:background-color var(--t-tap) var(--ease-out)}
-/* a press lands immediately and lets go on the same quick curve */
-.btn{transition:background-color var(--t-quick) var(--ease-out),transform var(--t-tap) var(--ease-out)}
+/* a press lands immediately on a strong ease-out; the colour change keeps the
+   gentle 'ease' a colour change wants */
+.btn{transition:background-color .18s ease,transform var(--t-tap) var(--ease-out)}
 .btn:active{transform:scale(.97)}
 /* Hover motion only where hover is real. On a touchscreen :hover sticks after a
    tap, so the wordmark stayed tilted and the arrows stayed pushed out until the
    reader tapped somewhere else. */
 @media (hover:none),(pointer:coarse){
   .masthead .wordmark:hover svg,.wordmark:hover svg circle,.mastnav a:hover .aro,
-  .portrait-row svg:hover,.btn:hover .arrow,.piece .go a:hover .arrow{transform:none !important}
+  .btn:hover .arrow,.piece .go a:hover .arrow{transform:none !important}
+}
+/* A portrait that lifts ITSELF on hover slides out from under a pointer resting
+   near its edge and flickers. The still wrapper takes the hover; the drawing
+   inside it carries the lift. */
+.portrait-row svg:hover{transform:none}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion: no-preference){
+  .portrait-row .pwrap:hover svg{transform:translateY(-4px) scale(1.05)}
 }
 /* Entrances travel less. 14-16px of rise read as things dropping in from
    somewhere; 10px reads as settling into place, which is the claim. */
@@ -1438,8 +1442,8 @@ function cubicBezier(x1, y1, x2, y2){
 
 /* Curves: one job each, and nothing that overshoots. */
 const E_ENTER = REDUCE ? d3.easeLinear : cubicBezier(.16, 1, .3, 1);  // arriving: fast, then a long quiet landing
-const E_EXIT  = REDUCE ? d3.easeLinear : cubicBezier(.3, 0, .8, .15); // leaving: lets go, then accelerates away
-const E_MOVE  = REDUCE ? d3.easeLinear : cubicBezier(.65, 0, .35, 1); // travelling between two held positions
+const E_EXIT  = REDUCE ? d3.easeLinear : cubicBezier(.33, 1, .68, 1); // leaving: an ease-out too, just shorter -- never ease-in, which holds the old state on screen at exactly the moment the reader is watching it go
+const E_MOVE  = REDUCE ? d3.easeLinear : cubicBezier(.77, 0, .175, 1); // travelling between two held positions: a strong in-out, not the weak built-in cubic
 const E_VALUE = REDUCE ? d3.easeLinear : cubicBezier(.33, 1, .68, 1); // a mark that IS a number: readable, never overshoots
 const E_DRAW  = REDUCE ? d3.easeLinear : cubicBezier(.45, 0, .2, 1);  // a line drawing itself: a pen, not a wipe
 /* The camera and anything that travels WITH it. An in-out cubic barely leaves
@@ -1460,7 +1464,7 @@ const T_DISSOLVE = 160;               // reduced motion only: the one change tha
 /* An entrance waits this long so it lands on an outgoing scene that is already
    most of the way gone: a crossfade that overlaps, not a double exposure and not
    a wait-then-enter. */
-const HANDOFF   = REDUCE ? 0 : 90;
+const HANDOFF   = REDUCE ? 0 : 40;
 
 /* Staggers: chosen by what the sequence is for, not by how many items it has. */
 const S_TIGHT = REDUCE ? 0 : 14;      // dense grids -- reads as a wipe
