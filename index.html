@@ -134,18 +134,11 @@ h1{animation-delay:.08s}
   .masthead .wordmark:hover svg,.wordmark:hover svg circle,.mastnav a:hover .aro,
   .btn:hover .arrow,.piece .go a:hover .arrow{transform:none !important}
 }
-/* A portrait that lifts ITSELF on hover slides out from under a pointer resting
-   near its edge and flickers. The still wrapper takes the hover; the drawing
-   inside it carries the lift. */
+/* The portraits no longer lift on hover. A portrait that moved itself slid out
+   from under a pointer resting near its edge and flickered, and the portraits
+   link nowhere, so there is no action for the lift to announce. */
 .portrait-row svg:hover{transform:none}
-@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion: no-preference){
-  .portrait-row .pwrap:hover svg{transform:translateY(-4px) scale(1.05)}
-}
-/* Entrances travel less. 14-16px of rise read as things dropping in from
-   somewhere; 10px reads as settling into place, which is the claim. */
-@keyframes riseIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: no-preference){
-  .reveal-ready .step-inner > *{transform:translateY(10px)}
   /* The cast breathes twice and then holds still: endless motion beside a
      paragraph competes with the paragraph. */
   .portrait-row .pwrap{animation-iteration-count:2}

@@ -22,7 +22,7 @@ motion changed, and all three pieces now use the same values.
 | Hard cuts inside shared groups | rumour | Eight phone scenes share one phone and five share one desk. Each change cleared the group and repainted it in the same frame. |
 | About 25 literal timings | personas, belief | 1000, 950, 900, 700, 640, 620, 560, 540, 520, 480, 420, 380, 320, 280, 260 and more, each picked locally. |
 | Hover motion on touch | personas, belief, index; partly rumour | `:hover` sticks after a tap, so the wordmark stayed tilted. |
-| Portraits lifting themselves on hover | personas, rumour | An element that moves under the pointer slides away from it near the edge and flickers. |
+| Portraits lifting on hover | personas, rumour | An element that moves under the pointer slides away from it near the edge and flickers, and the portraits link nowhere. The lift is gone. |
 | Loops that never stop | all three | The hero portraits and the scroll cue moved forever next to the text. |
 | Reduced motion was a hard cut | all three | Every duration went to 1ms, so readers who asked for less motion got abrupt swaps between dense graphics. |
 
@@ -108,3 +108,11 @@ are left for a design decision:
   `docs/coethia-brand-palette.md`.
 
 It also flagged the hero deck's 1.16 line height, now 1.3.
+
+## Taste skill check
+
+Read against `taste-skill`'s motion reference (its browser checker needs Chromium, which this
+machine can't download yet). Reveals there sit at 600 to 900ms, 14 to 16px of travel and 60 to
+90ms apart, so the hero's 14px and the prose's 16px rise are kept as they were. It also says
+nothing should lift on hover and the press should be .97, which is where the portraits and the
+button now are. One curve per page (`cubic-bezier(.16,1,.3,1)`) and no bounce match the core.
