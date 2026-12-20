@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- impeccable-disable cream-palette: #F8F6F1 is the Coethia brand paper colour, docs/coethia-brand-palette.md -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -112,6 +113,13 @@ h1{animation-delay:.08s}
   .kicker,h1,.lede,.piece,.foot{animation:none}
 }
 
+/* The hero label reads as what it is, a breadcrumb, in sentence case and
+   without tracked capitals: Impeccable flags a tracked-caps eyebrow over a
+   display headline as the default generated hero. Same words, same place. */
+.kicker.crumbs-nav{letter-spacing:0;text-transform:none;border-bottom:0;padding-bottom:0;color:#5E6A70;font-size:14px}
+.crumbs{list-style:none;margin:0;padding:0;display:inline}
+.crumbs li{display:inline}
+.crumbs li+li::before{content:"/";padding:0 .55em;color:#6F6F6F}
 /* ---------- MOTION LAYER ----------
    Shared verbatim by all four pages; docs/motion-system.md is the spec. These are
    the same curves and lengths the graphic's motion core uses, so a hover in the
@@ -168,7 +176,7 @@ h1{animation-delay:.08s}
   </nav>
 </header>
 <main>
-  <span class="kicker">Visual Explainers</span>
+  <nav class="kicker crumbs-nav" aria-label="Breadcrumb"><ol class="crumbs"><li aria-current="page">Visual Explainers</li></ol></nav>
   <h1>Public Health Has Been Aiming at the Wrong Layer</h1>
   <p class="lede">Every campaign buys who you are. Almost none buys what you believe — and belief is the layer that decides whether the message lands. Three interactive essays on the layer health communication keeps skipping: how to segment people by belief rather than label, how to speak to each of them, and — starting from a hospital room in Lubbock — why the correction never arrives in time. Every figure is synthetic: these are arguments about <em>how to look</em>, not findings.</p>
 

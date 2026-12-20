@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- impeccable-disable cream-palette: #F8F6F1 is the Coethia brand paper colour, docs/coethia-brand-palette.md -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -360,6 +361,13 @@ h1{
   .masthead,.cta{background:none}
 }
 
+/* The hero label reads as what it is, a breadcrumb, in sentence case and
+   without tracked capitals: Impeccable flags a tracked-caps eyebrow over a
+   display headline as the default generated hero. Same words, same place. */
+.kicker.crumbs-nav{letter-spacing:0;text-transform:none;border-bottom:0;padding-bottom:0;color:#5E6A70;font-size:14px}
+.crumbs{list-style:none;margin:0;padding:0;display:inline}
+.crumbs li{display:inline}
+.crumbs li+li::before{content:"/";padding:0 .55em;color:#6F6F6F}
 /* ---------- MOTION LAYER ----------
    Shared verbatim by all four pages; docs/motion-system.md is the spec. These are
    the same curves and lengths the graphic's motion core uses, so a hover in the
@@ -420,7 +428,7 @@ h1{
 </header>
 
 <div class="hero measure">
-  <div class="kicker">A Public Health Argument &nbsp;/&nbsp; The Belief Layer, Part Three</div>
+  <nav class="kicker crumbs-nav" aria-label="Breadcrumb"><ol class="crumbs"><li>A Public Health Argument</li><li aria-current="page">The Belief Layer, Part Three</li></ol></nav>
   <h1>Faster Than the Rumour</h1>
   <div class="deck">Measles Came Back Because a Number Slipped From 95 to 92.4. What That Costs, What the Feed Is Actually Saying, and Why the Correction Never Arrives in Time</div>
   <div class="portrait-row" id="heroPortraits"></div>

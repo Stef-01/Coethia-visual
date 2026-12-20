@@ -1,118 +1,68 @@
 # Motion system for the three explainers
 
-`political-health-personas.html`, `belief-based-communication.html` and
-`faster-than-the-rumour.html` share one motion system, and the landing page shares its CSS half.
-The JavaScript half is the **motion core** block, identical in all three pages. The CSS half is the
-**MOTION LAYER** at the end of each page's `<style>`. `node motion-lint.js` fails if any copy drifts.
+All three explainers (`political-health-personas.html`, `belief-based-communication.html` and `faster-than-the-rumour.html`) now move the same way, and the landing page shares the CSS part of it. The JavaScript lives in a block marked "motion core" that's pasted, word for word, into each of the three pages. The CSS lives in a block marked "MOTION LAYER" at the bottom of each page's style sheet. If you change one, change all of them: `node motion-lint.js` will fail the moment the copies stop matching.
 
-This replaces the token block in `skill-max/06-motion-system.md`, which covered the rumour piece
-only. Its durations, staggers and 1200ms entrance budget are kept. The curves changed, reduced
-motion changed, and all three pieces now use the same values.
+This takes over from `skill-max/06-motion-system.md`, which only ever covered the rumour piece. I kept its durations, its staggers and its rule that no entrance runs past 1200ms. What's new is the curves, the way reduced motion works, and the fact that the other two pieces use the same numbers now.
 
-## What the audit found (December 2026)
+## What was wrong
 
-| Finding | Where | Effect |
-|---|---|---|
-| Two easing families on one screen | all three | The CSS (hero, prose reveal, hover, tooltip) used `cubic-bezier(.16,1,.3,1)`. The SVG graphic used d3's cubic curves. Page and chart moved differently. |
-| Elastic spring on the stage card | personas | `easeElastic` overshoots. It was the only overshooting curve in the three pieces. |
-| `show()` had no curve | personas, belief | Group fades ran on d3's default cubic in-out, so entrances started slowly. Exits took the same 500ms as entrances. |
-| Two transitions writing one attribute | personas | The demographic settle and the split set bubble `opacity` under the name `scene` while `render()` set it under `op`. Each started from wherever the other had left it, so the bubbles flickered. |
-| Title swap race | all three | The new title was written at the end of the old one's fade-out. Scrolling A, B, A inside that fade left B's title on scene A. |
-| Numbers landing before their bars | personas | Bars used cubic in-out and their count-ups used cubic out, so the digits finished first. |
-| Hard cuts inside shared groups | rumour | Eight phone scenes share one phone and five share one desk. Each change cleared the group and repainted it in the same frame. |
-| About 25 literal timings | personas, belief | 1000, 950, 900, 700, 640, 620, 560, 540, 520, 480, 420, 380, 320, 280, 260 and more, each picked locally. |
-| Hover motion on touch | personas, belief, index; partly rumour | `:hover` sticks after a tap, so the wordmark stayed tilted. |
-| Portraits lifting on hover | personas, rumour | An element that moves under the pointer slides away from it near the edge and flickers, and the portraits link nowhere. The lift is gone. |
-| Loops that never stop | all three | The hero portraits and the scroll cue moved forever next to the text. |
-| Reduced motion was a hard cut | all three | Every duration went to 1ms, so readers who asked for less motion got abrupt swaps between dense graphics. |
+I went through every transition in the three files in December 2026. The CSS around the chart (the hero, the prose, the hover states, the tooltip) eased on `cubic-bezier(.16,1,.3,1)`, but the d3 drawing used d3's own cubic curves, so the page and the chart never quite moved together. The personas piece had an elastic spring on its stage card, the only thing in any of the three that overshot. Its `show()` helper didn't set a curve at all, which meant every fade ran on d3's default in-out and started slowly, and things took just as long to leave as to arrive. The belief piece had the same helper with the same problem.
 
-## Curves
+A few bugs were hiding in there too. In personas, the demographic settle and the split both wrote the bubbles' opacity under one transition name while `render()` wrote it under another, so the two tweens kept starting from wherever the other had left off and the bubbles flickered. All three pieces swapped titles by fading the old one out and only then writing the new text, which meant that scrolling A, B, A quickly could leave B's title sitting on scene A. The personas bars and their numbers ran on different curves, so the numbers finished first. And in the rumour piece, the eight phone scenes and five desk scenes each cleared their shared group and redrew it in one frame, which is a hard cut.
 
-| Token | Curve | Use |
-|---|---|---|
-| `E_ENTER` | `cubic-bezier(.16, 1, .3, 1)` | Anything arriving. Same curve as the CSS. |
-| `E_EXIT` | `cubic-bezier(.33, 1, .68, 1)` | Anything leaving. Also an ease-out, and shorter. An ease-in would hold the old state on screen while the reader watches it go. |
-| `E_MOVE` | `cubic-bezier(.77, 0, .175, 1)` | Travel between two held positions. Stronger than the built-in cubic. |
-| `E_CAMERA` | `cubic-bezier(.4, 0, .2, 1)` | The viewBox and anything that moves with it. It is already moving 150ms after the scroll trigger, then lands slowly. |
-| `E_VALUE` | `cubic-bezier(.33, 1, .68, 1)` | A mark that encodes a number, and its count-up. No overshoot. |
-| `E_DRAW` | `cubic-bezier(.45, 0, .2, 1)` | A line drawing itself. |
+Smaller things: personas and belief had about 25 hand-typed durations between them (1000, 950, 900, 700, 640, 620, 560 and on down). Hover effects ran on touchscreens, where `:hover` sticks after a tap, so the wordmark stayed tilted. The hero portraits lifted themselves under the pointer, which makes them slide away from it near the edge. The portraits and the scroll cue looped forever next to text you were trying to read. And with reduced motion on, every duration dropped to 1ms, so anyone who'd asked for less motion got hard cuts between dense graphics instead.
 
-The lint rejects elastic, back and bounce curves.
+## The numbers
 
-## Durations and staggers
+Curves, as d3 functions in the core and as CSS variables in the layer:
 
-| Token | ms | Use |
-|---|---|---|
-| `T_TAP` | 140 | Response to a pointer or key |
-| `T_EXIT` | 220 | Anything leaving |
-| `T_QUICK` | 240 | One small object, or a value stepping |
-| `T_BASE` | 400 | One object doing one thing |
-| `T_ENTER` | 620 | A group arriving |
-| `CAMERA` | 900 | The viewBox |
-| `T_SWEEP` | 1400 | Travel that is itself the content: the beam, the key, long curves |
-| `HANDOFF` | 40 | Delay on an entrance, so a crossfade overlaps the outgoing scene |
-| `S_TIGHT`, `S_ROW`, `S_BEAT` | 14, 55, 80 | Dense grid, rows, a few major objects |
+```
+E_ENTER   cubic-bezier(.16, 1, .3, 1)    arriving; same curve as the CSS
+E_EXIT    cubic-bezier(.33, 1, .68, 1)   leaving; an ease-out too, never ease-in
+E_MOVE    cubic-bezier(.77, 0, .175, 1)  moving between two held positions
+E_CAMERA  cubic-bezier(.4, 0, .2, 1)     the viewBox and whatever travels with it
+E_VALUE   cubic-bezier(.33, 1, .68, 1)   a mark that is a number, and its count-up
+E_DRAW    cubic-bezier(.45, 0, .2, 1)    a line drawing itself
+```
 
-The budget is unchanged: `delay + (n-1) * stagger + duration <= 1200ms` for every entrance. Sweeps
-and the belief piece's loop-closing sequence are the two exceptions.
+Nothing overshoots, and the lint rejects elastic, back and bounce curves outright. The exit curve is an ease-out on purpose: an ease-in keeps the old state on screen at exactly the moment you're watching it go. The camera curve gets moving within about 150ms of the scroll, so it never feels like the page is lagging behind you, and then takes its time landing.
 
-## Helpers
+Durations in milliseconds:
 
-- `fadeTo(sel, v, dur, name)` picks the curve and length from the direction. An arrival waits
-  `HANDOFF` and runs `T_ENTER` on `E_ENTER`. A fade to exactly 0 runs `T_EXIT` on `E_EXIT` with no
-  delay. Every page's `show()` calls it.
-- `swapTitle(text, txt)` writes the new title at once, which removes the race. A throwaway copy of
-  the old title rises 6px and fades while the new one rises 8px into its place.
-- `clearForHandoff(g, fresh)` handles a scene change inside a shared group. The old drawing moves
-  into a sibling group that fades out while the new drawing fades up in place. A redraw caused by
-  the reader's own click stays instant.
+```
+T_TAP 140   T_EXIT 220   T_QUICK 240   T_BASE 400   T_ENTER 620
+CAMERA 900  T_SWEEP 1400   HANDOFF 40
+S_TIGHT 14  S_ROW 55  S_BEAT 80   (staggers)
+```
+
+T_SWEEP is for the few moves where the travel is the point, like the tipping beam and the turning key. HANDOFF is a short wait before an entrance so the new scene comes up while the old one is still leaving. Every entrance still fits inside 1200ms counting its delay and stagger. The two exceptions are the sweeps and the loop-closing sequence at the end of the belief piece.
+
+## Three helpers
+
+`fadeTo()` looks at which way a fade is going. Coming in, it waits HANDOFF and runs T_ENTER on E_ENTER. Going to zero, it runs T_EXIT on E_EXIT straight away. Every page's `show()` now just calls it.
+
+`swapTitle()` writes the new title immediately, which is what fixes the race. A throwaway copy of the old title drifts up 6px and fades while the real one rises 8px into place.
+
+`clearForHandoff()` is for scene changes inside a group that stays on screen, like the phone. It moves the old drawing into a sibling group that fades out and lets the new drawing fade up in its place. If the redraw comes from the reader clicking something, it stays instant, because that kind of feedback has to feel direct.
 
 ## Reduced motion
 
-Positions, sizes, line draws, count-ups and the camera snap. Group fades, title swaps and scene
-changes inside shared groups still dissolve, over 160ms with a linear curve. CSS loops, hover travel
-and the prose rise are off, as before. `node motion.js` checks that every scene reaches the same
-settled state with and without reduced motion.
+Anything that moves, grows, draws or counts snaps straight to where it ends up, and so does the camera. Fades, title swaps and the in-group scene changes still dissolve, over 160ms with a linear curve, so you can follow what changed. The CSS loops, hover movement and prose rise stay off as they were before. `node motion.js` checks that every scene ends up in the same place with reduced motion on or off.
 
-## Choreography in each piece
+## Per piece
 
-- **Personas.** The tree draws from the trunk outward: the centre arm first, then each pair beside
-  it 80ms later. Icons swap with the old one leaving fast and the new one growing from 0.94, one
-  row beat apart. Bars and their numbers share a curve and a length, left to right. In the split,
-  the anchor bubbles travel with the camera, and their siblings leave 120ms later and land on the
-  same frame.
-- **Belief.** Fragments, pillars and tiers rise 12px instead of 24 to 26px. The case card swaps out
-  and up, then in from below, because two cards of text cannot be read while they overlap. The
-  loop-closing sequence is timed from its arcs: each arc starts when its station finishes
-  lighting, and the mark forms after the last arc.
-- **Rumour.** Same tokens as before with the new curves. Scene changes inside the phone, the desk,
-  the room, the ledger, the crowd, the facets, the quadrants, the lanes and the machine now
-  crossfade. The child in the room fades instead of blinking. The 340 degree key and the tipping
-  beam use `E_VALUE`, so the turn is visible rather than spent in the first half second.
+In personas the tree now draws out from the trunk, centre arm first and the pairs either side 80ms apart. Icons swap with the old one leaving fast and the new one growing from 0.94, one row beat apart. Bars and their numbers share a curve and a length and go left to right. In the split, the anchor bubbles travel with the camera, and their siblings set off 120ms later and land on the same frame.
 
-## Left still on purpose
+In belief the fragments, pillars and tiers rise 12px instead of 24 to 26. The case card goes out and up and then comes in from below, because two cards of text on top of each other can't be read. The loop-closing sequence is timed off its arcs: each arc starts when its station has lit, and the mark only forms once the last arc closes.
 
-- The provenance stamp, the progress line and the grain do not animate on scene change.
-- In the belief piece, the noise fragments keep drifting and the megaphone's dashes keep marching
-  while those scenes are on screen. The drift is the point of those scenes, and both stop when the
-  scene changes.
-- Hover feedback stays at `T_TAP`. Nothing staggers on hover or keyboard focus.
+The rumour piece kept its existing tokens and picked up the new curves. Scene changes inside the phone, desk, room, ledger, crowd, facets, quadrants, lanes and machine now crossfade. The child in the room fades in and out instead of blinking. The 340 degree key and the tipping beam use E_VALUE, so you actually see them turn instead of the whole move happening in the first half second.
 
-## Impeccable detector results
+## Left alone on purpose
 
-`npx impeccable detect` reports two findings on every page, neither of them about motion. Both
-are left for a design decision:
+The provenance stamp, the progress line and the grain don't animate when the scene changes. The drifting fragments and marching dashes in the belief piece's noise scenes stay, because the drift is what those scenes are about, and both stop when you scroll on. Hover feedback stays at T_TAP, and nothing staggers on hover or keyboard focus.
 
-- `hero-eyebrow-chip`: the tracked-caps kicker above each h1.
-- `cream-palette`: the `#F8F6F1` page ground, which is the Coethia paper colour in
-  `docs/coethia-brand-palette.md`.
+## Other checks
 
-It also flagged the hero deck's 1.16 line height, now 1.3.
+The Impeccable detector (`npx impeccable detect`) now comes back clean on all four pages. To get there the hero deck's line height went from 1.16 to 1.3, and the small capitals label above each headline became a sentence-case breadcrumb with the same words in the same spot. The page colour, `#F8F6F1`, is the Coethia paper colour from `docs/coethia-brand-palette.md`, so each page carries an `impeccable-disable cream-palette` note saying so rather than changing it.
 
-## Taste skill check
-
-Read against `taste-skill`'s motion reference (its browser checker needs Chromium, which this
-machine can't download yet). Reveals there sit at 600 to 900ms, 14 to 16px of travel and 60 to
-90ms apart, so the hero's 14px and the prose's 16px rise are kept as they were. It also says
-nothing should lift on hover and the press should be .97, which is where the portraits and the
-button now are. One curve per page (`cubic-bezier(.16,1,.3,1)`) and no bounce match the core.
+I also read the taste skill's motion notes. It puts reveals at 600 to 900ms with 14 to 16px of travel and says nothing should lift on hover, so the hero and prose rises stayed at 14 and 16px and the portraits don't lift anymore. Its single expo-out curve and its 0.97 press were already what we had.

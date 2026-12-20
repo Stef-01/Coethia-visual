@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- impeccable-disable cream-palette: #F8F6F1 is the Coethia brand paper colour, docs/coethia-brand-palette.md -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -309,6 +310,13 @@ h1{
   a{color:#000}
 }
 
+/* The hero label reads as what it is, a breadcrumb, in sentence case and
+   without tracked capitals: Impeccable flags a tracked-caps eyebrow over a
+   display headline as the default generated hero. Same words, same place. */
+.kicker.crumbs-nav{letter-spacing:0;text-transform:none;border-bottom:0;padding-bottom:0;color:#5E6A70;font-size:14px}
+.crumbs{list-style:none;margin:0;padding:0;display:inline}
+.crumbs li{display:inline}
+.crumbs li+li::before{content:"/";padding:0 .55em;color:#6F6F6F}
 /* ---------- MOTION LAYER ----------
    Shared verbatim by all four pages; docs/motion-system.md is the spec. These are
    the same curves and lengths the graphic's motion core uses, so a hover in the
@@ -369,7 +377,7 @@ h1{
 </header>
 
 <div class="hero measure">
-  <div class="kicker">Health Communication &nbsp;/&nbsp; USA &nbsp;/&nbsp; Explainer</div>
+  <nav class="kicker crumbs-nav" aria-label="Breadcrumb"><ol class="crumbs"><li>Health Communication</li><li>USA</li><li aria-current="page">Explainer</li></ol></nav>
   <h1>From Health Noise to Health Belief</h1>
   <div class="deck">Everyone Gets Health Advice. No One Hears the Same Thing. The Fix Starts With Listening for Belief, Not Broadcasting at Labels</div>
   <div class="portrait-row" id="heroPortraits"></div>
