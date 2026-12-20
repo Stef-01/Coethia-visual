@@ -111,6 +111,45 @@ h1{animation-delay:.08s}
 @media (prefers-reduced-motion: reduce){
   .kicker,h1,.lede,.piece,.foot{animation:none}
 }
+
+/* ---------- MOTION LAYER ----------
+   Shared verbatim by all four pages; docs/motion-system.md is the spec. These are
+   the same curves and lengths the graphic's motion core uses, so a hover in the
+   masthead and a scene change in the chart are recognisably one product. Placed
+   last so it settles the earlier per-rule values without editing each one. */
+:root{
+  --ease-out:cubic-bezier(.16,1,.3,1);    /* E_ENTER */
+  --ease-in:cubic-bezier(.3,0,.8,.15);    /* E_EXIT */
+  --ease-move:cubic-bezier(.65,0,.35,1);  /* E_MOVE */
+  --t-tap:.14s; --t-quick:.24s; --t-base:.4s; --t-enter:.62s;
+}
+/* colour answers use the entrance curve too, not the browser's generic 'ease' */
+.masthead .wordmark span,.mastnav a,.piece h2 .tlink,.step .src a{
+  transition:color var(--t-quick) var(--ease-out)}
+.datatable tbody tr{transition:background-color var(--t-tap) var(--ease-out)}
+/* a press lands immediately and lets go on the same quick curve */
+.btn{transition:background-color var(--t-quick) var(--ease-out),transform var(--t-tap) var(--ease-out)}
+.btn:active{transform:scale(.97)}
+/* Hover motion only where hover is real. On a touchscreen :hover sticks after a
+   tap, so the wordmark stayed tilted and the arrows stayed pushed out until the
+   reader tapped somewhere else. */
+@media (hover:none),(pointer:coarse){
+  .masthead .wordmark:hover svg,.wordmark:hover svg circle,.mastnav a:hover .aro,
+  .portrait-row svg:hover,.btn:hover .arrow,.piece .go a:hover .arrow{transform:none !important}
+}
+/* Entrances travel less. 14-16px of rise read as things dropping in from
+   somewhere; 10px reads as settling into place, which is the claim. */
+@keyframes riseIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: no-preference){
+  .reveal-ready .step-inner > *{transform:translateY(10px)}
+  /* The cast breathes twice and then holds still: endless motion beside a
+     paragraph competes with the paragraph. */
+  .portrait-row .pwrap{animation-iteration-count:2}
+  /* The scroll cue waits until a reader could plausibly be stuck, nudges three
+     times with a long rest between, and then stops asking. */
+  .cue-arrow{animation:cueNudge 6s var(--ease-move) 2.5s 3}
+}
+@keyframes cueNudge{0%,14%,100%{transform:translateY(0)}7%{transform:translateY(5px)}}
 </style>
 </head>
 <body>

@@ -100,7 +100,12 @@ and the data table as the accessible surface.
 - Tab into the persona strip, arrow between columns, Escape to leave. Announced shares
   track the wave currently drawn.
 - "Read the data as a table" carries every figure in the chart, as a real table.
-- All motion honours `prefers-reduced-motion`, including the largest camera moves.
+- All motion honours `prefers-reduced-motion`: movement snaps, including the largest camera
+  moves, while scene changes still dissolve over 160ms so nothing hard-cuts.
+- The three explainers share one motion system — curves, durations, staggers and helpers —
+  specified in [`docs/motion-system.md`](docs/motion-system.md). `node motion-lint.js` checks
+  in a fraction of a second, with no browser, that every copy is identical and that no
+  transition falls back to d3's default curve or a literal timing.
 - Marks that encode a quantity animate without overshoot, so a band never briefly
   draws a share nobody has.
 - The five persona colours and the party colours are checked for deuteranopia and

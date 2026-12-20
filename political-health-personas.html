@@ -438,6 +438,45 @@ h1{
   .btn{background:none;color:#000;border:1px solid #000}
   a{color:#000}
 }
+
+/* ---------- MOTION LAYER ----------
+   Shared verbatim by all four pages; docs/motion-system.md is the spec. These are
+   the same curves and lengths the graphic's motion core uses, so a hover in the
+   masthead and a scene change in the chart are recognisably one product. Placed
+   last so it settles the earlier per-rule values without editing each one. */
+:root{
+  --ease-out:cubic-bezier(.16,1,.3,1);    /* E_ENTER */
+  --ease-in:cubic-bezier(.3,0,.8,.15);    /* E_EXIT */
+  --ease-move:cubic-bezier(.65,0,.35,1);  /* E_MOVE */
+  --t-tap:.14s; --t-quick:.24s; --t-base:.4s; --t-enter:.62s;
+}
+/* colour answers use the entrance curve too, not the browser's generic 'ease' */
+.masthead .wordmark span,.mastnav a,.piece h2 .tlink,.step .src a{
+  transition:color var(--t-quick) var(--ease-out)}
+.datatable tbody tr{transition:background-color var(--t-tap) var(--ease-out)}
+/* a press lands immediately and lets go on the same quick curve */
+.btn{transition:background-color var(--t-quick) var(--ease-out),transform var(--t-tap) var(--ease-out)}
+.btn:active{transform:scale(.97)}
+/* Hover motion only where hover is real. On a touchscreen :hover sticks after a
+   tap, so the wordmark stayed tilted and the arrows stayed pushed out until the
+   reader tapped somewhere else. */
+@media (hover:none),(pointer:coarse){
+  .masthead .wordmark:hover svg,.wordmark:hover svg circle,.mastnav a:hover .aro,
+  .portrait-row svg:hover,.btn:hover .arrow,.piece .go a:hover .arrow{transform:none !important}
+}
+/* Entrances travel less. 14-16px of rise read as things dropping in from
+   somewhere; 10px reads as settling into place, which is the claim. */
+@keyframes riseIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: no-preference){
+  .reveal-ready .step-inner > *{transform:translateY(10px)}
+  /* The cast breathes twice and then holds still: endless motion beside a
+     paragraph competes with the paragraph. */
+  .portrait-row .pwrap{animation-iteration-count:2}
+  /* The scroll cue waits until a reader could plausibly be stuck, nudges three
+     times with a long rest between, and then stops asking. */
+  .cue-arrow{animation:cueNudge 6s var(--ease-move) 2.5s 3}
+}
+@keyframes cueNudge{0%,14%,100%{transform:translateY(0)}7%{transform:translateY(5px)}}
 </style>
 </head>
 <body>
@@ -1357,29 +1396,164 @@ const stampText = gStamp.append('text')
    7. MOTION HELPERS
    ===================================================================== */
 
-const REDUCE  = typeof matchMedia === 'function'
+/* ---- motion core ------------------------------------------------------------
+   Shared verbatim by all three explainers. docs/motion-system.md is the spec:
+   change a value there first, then here in all three files, so the pieces keep
+   moving like one product. The CSS chrome already used cubic-bezier(.16,1,.3,1)
+   for every entrance while the SVG used d3's cubic curves and, in one piece, an
+   elastic spring -- so the page and the chart moved with two different
+   personalities on the same screen. These curves are the CSS ones, solved for d3.
+
+   Reduced motion removes MOVEMENT, not change: positions, sizes, draws, counts and
+   the camera snap, but a scene still dissolves in over T_DISSOLVE, because a hard
+   cut between two dense graphics is harder to follow, not easier.               */
+const REDUCE = typeof matchMedia === 'function'
   && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ELASTIC = REDUCE ? 1 : 1000;   // signature: shape morphs overshoot and settle
-const FADE    = REDUCE ? 1 : 500;    // everything else
-/* The signature morph stays a spring, but a tuned one. d3's stock elastic
-   (amplitude 1, period 0.3) overshoots hard enough to read rubbery; easing the
-   amplitude and lengthening the period keeps the sense of something with mass
-   arriving and settling, without the wobble. */
-const SHAPE_EASE = REDUCE ? d3.easeLinear : d3.easeElastic.amplitude(0.9).period(0.42);
-/* Anything whose SIZE IS A NUMBER uses this instead: it still arrives with
-   weight, but it never overshoots, so the lobe depth and the outcome band are
-   never briefly drawing a share nobody has. */
-const VALUE_EASE = REDUCE ? d3.easeLinear : d3.easeCubicOut;
-/* The four largest movements in the piece: the camera cut between frames, the
-   demographic settle, and the two halves of the hundred-bubble split. These
-   used hardcoded durations, so reduced-motion readers still got the full
-   travel even though every smaller motion had been collapsed. */
-const CAMERA  = REDUCE ? 1 : 900;   // viewBox move between scenes
-const SETTLE  = REDUCE ? 1 : 1100;  // demographic cloud settling
-const SPLIT_A = REDUCE ? 1 : 1050;  // anchor bubbles during the split
-const SPLIT_B = REDUCE ? 1 : 950;   // their four hidden siblings
-const REGROUP = REDUCE ? 1 : 800;   // arriving in the grid without a split
-const STAGE_D = REDUCE ? 1 : 700;   // the opening segue's own layout moves
+
+function cubicBezier(x1, y1, x2, y2){
+  const cx = 3*x1, bx = 3*(x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3*y1, by = 3*(y2 - y1) - cy, ay = 1 - cy - by;
+  const X = t => ((ax*t + bx)*t + cx)*t, Y = t => ((ay*t + by)*t + cy)*t;
+  const dX = t => (3*ax*t + 2*bx)*t + cx;
+  return p => {
+    if (p <= 0) return 0;
+    if (p >= 1) return 1;
+    let t = p;
+    for (let i = 0; i < 6; i++){                       // Newton first, it is fast
+      const e = X(t) - p, d = dX(t);
+      if (Math.abs(e) < 1e-6) return Y(t);
+      if (Math.abs(d) < 1e-6) break;
+      t -= e / d;
+    }
+    let lo = 0, hi = 1; t = p;                        // bisection where it stalls
+    for (let i = 0; i < 30; i++){
+      const x = X(t);
+      if (Math.abs(x - p) < 1e-6) break;
+      if (x < p) lo = t; else hi = t;
+      t = (lo + hi) / 2;
+    }
+    return Y(t);
+  };
+}
+
+/* Curves: one job each, and nothing that overshoots. */
+const E_ENTER = REDUCE ? d3.easeLinear : cubicBezier(.16, 1, .3, 1);  // arriving: fast, then a long quiet landing
+const E_EXIT  = REDUCE ? d3.easeLinear : cubicBezier(.3, 0, .8, .15); // leaving: lets go, then accelerates away
+const E_MOVE  = REDUCE ? d3.easeLinear : cubicBezier(.65, 0, .35, 1); // travelling between two held positions
+const E_VALUE = REDUCE ? d3.easeLinear : cubicBezier(.33, 1, .68, 1); // a mark that IS a number: readable, never overshoots
+const E_DRAW  = REDUCE ? d3.easeLinear : cubicBezier(.45, 0, .2, 1);  // a line drawing itself: a pen, not a wipe
+/* The camera and anything that travels WITH it. An in-out cubic barely leaves
+   for the first 150ms, which after a scroll trigger reads as the page lagging
+   behind the reader; this one is under way by then and spends its length on a
+   long, soft landing instead. */
+const E_CAMERA = REDUCE ? d3.easeLinear : cubicBezier(.4, 0, .2, 1);
+
+/* Durations: named for weight, not meaning -- the curve carries the meaning. */
+const T_TAP     = REDUCE ? 1 : 140;   // answer to a pointer or key the reader just used
+const T_EXIT    = REDUCE ? 1 : 220;   // anything leaving; exits are always shorter than entrances
+const T_QUICK   = REDUCE ? 1 : 240;   // one small object arriving, or a value stepping
+const T_BASE    = REDUCE ? 1 : 400;   // one object doing one thing
+const T_ENTER   = REDUCE ? 1 : 620;   // a composed group arriving
+const CAMERA    = REDUCE ? 1 : 900;   // the viewBox moving between frames
+const T_SWEEP   = REDUCE ? 1 : 1400;  // a long traverse where the travel IS the content
+const T_DISSOLVE = 160;               // reduced motion only: the one change that is still eased
+/* An entrance waits this long so it lands on an outgoing scene that is already
+   most of the way gone: a crossfade that overlaps, not a double exposure and not
+   a wait-then-enter. */
+const HANDOFF   = REDUCE ? 0 : 90;
+
+/* Staggers: chosen by what the sequence is for, not by how many items it has. */
+const S_TIGHT = REDUCE ? 0 : 14;      // dense grids -- reads as a wipe
+const S_ROW   = REDUCE ? 0 : 55;      // rows and list items -- a sequence the eye follows
+const S_BEAT  = REDUCE ? 0 : 80;      // a few major objects, each meant to be noticed
+
+/* Budget: delay + (n-1)*stagger + duration <= 1200ms for every entrance.      */
+
+/* Group visibility. Direction picks the curve and the length: arriving is
+   T_ENTER on E_ENTER after HANDOFF, leaving is T_EXIT on E_EXIT. Only an exact
+   0 is leaving; a dim to .3 is still an arrival at a new level. */
+function fadeTo(sel, v, dur, name){
+  const leaving = v === 0;
+  return sel.transition(name || 'vis')
+    .delay(leaving || dur != null ? 0 : HANDOFF)
+    .duration(dur != null ? dur : REDUCE ? T_DISSOLVE : leaving ? T_EXIT : T_ENTER)
+    .ease(leaving ? E_EXIT : E_ENTER)
+    .attr('opacity', v);
+}
+
+/* Scene titles crossfade in place: the old line lifts away while the new one
+   settles up into its slot. The text is swapped on the spot rather than at the
+   end of a fade-out, which also fixes a race where scrolling A -> B -> A inside
+   the fade left B's title on A's scene. */
+function swapTitle(titleText, txt){
+  if (titleText.text() === txt) return;
+  if (REDUCE){
+    titleText.interrupt('title').text(txt).attr('transform', null).attr('opacity', 0)
+      .transition('title').duration(T_DISSOLVE).ease(d3.easeLinear).attr('opacity', 1);
+    return;
+  }
+  const node = titleText.node();
+  if (node.textContent){
+    const ghost = d3.select(node.parentNode.insertBefore(node.cloneNode(true), node))
+      .attr('aria-hidden', 'true').style('pointer-events', 'none').classed('title-ghost', true);
+    ghost.transition('title').duration(T_EXIT).ease(E_EXIT)
+      .attr('opacity', 0).attr('transform', 'translate(0,-6)').remove();
+  }
+  titleText.interrupt('title').text(txt)
+    .attr('opacity', 0).attr('transform', 'translate(0,8)')
+    .transition('title').delay(HANDOFF).duration(T_ENTER).ease(E_ENTER)
+    .attr('opacity', 1).attr('transform', 'translate(0,0)');
+}
+/* A scene that redraws inside a group that stays on screen -- eight phone
+   scenes share one phone, five share one desk -- used to clear the group and
+   repaint it in the same frame: a hard cut in a piece that otherwise dissolves.
+   This moves the old drawing into a throwaway sibling that fades out on the exit
+   curve, while the new drawing comes up in the group itself. Only on a real scene
+   change (`fresh`): a redraw that answers the reader's own click or drag stays
+   instant, because direct manipulation must feel direct.                      */
+function clearForHandoff(g, fresh){
+  const node = g.node();
+  let painted = 1;
+  for (let p = node; p && p.getAttribute; p = p.parentNode)
+    painted *= +(p.getAttribute('opacity') ?? 1);
+  if (!fresh || !node.firstChild || painted < .05){ g.selectAll('*').remove(); return; }
+  if (REDUCE){                      // no overlap, but still a dissolve rather than a cut
+    const target = +(node.getAttribute('opacity') ?? 1) || 1;
+    g.selectAll('*').remove();
+    g.interrupt('vis').attr('opacity', 0)
+      .transition('vis').duration(T_DISSOLVE).ease(d3.easeLinear).attr('opacity', target);
+    return;
+  }
+  const ghost = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.setAttribute('class', 'handoff-ghost');
+  ghost.style.pointerEvents = 'none';
+  ['transform', 'clip-path', 'opacity'].forEach(a => {
+    const v = node.getAttribute(a); if (v != null) ghost.setAttribute(a, v);
+  });
+  while (node.firstChild) ghost.appendChild(node.firstChild);
+  node.parentNode.insertBefore(ghost, node.nextSibling);
+  d3.select(ghost).transition('handoff').duration(T_EXIT).ease(E_EXIT)
+    .attr('opacity', 0).remove();
+  /* Under the same name as show()'s fade, so this one replaces it rather than
+     the two driving the group's opacity at once. */
+  const target = +(node.getAttribute('opacity') ?? 1) || 1;
+  g.interrupt('vis').attr('opacity', 0)
+    .transition('vis').delay(HANDOFF).duration(T_ENTER).ease(E_ENTER)
+    .attr('opacity', target);
+}
+/* ---- end motion core ---- */
+
+/* This piece's own large moves, expressed in the shared scale. The elastic
+   SHAPE_EASE that used to be this piece's signature is gone: a spring on a card
+   or a band reads as a toy in an argument about health, and it was the one
+   curve in the three explainers that overshot. */
+const SETTLE  = T_ENTER;              // demographic cloud settling
+const SPLIT_A = CAMERA;               // anchor bubbles during the split -- lands with the camera
+const SPLIT_LAG = S_BEAT * 1.5;       // siblings leave a beat after their anchor...
+const SPLIT_B = CAMERA - SPLIT_LAG;   // ...and land on the same frame it does
+const REGROUP = T_ENTER;              // arriving in the grid without a split
+const STAGE_D = T_ENTER;              // the opening segue's own layout moves
 
 // stroke-dasharray reveal — every tree in the piece draws itself on
 function drawOn(sel, dur, delayFn){
@@ -1391,9 +1565,9 @@ function drawOn(sel, dur, delayFn){
       .attr('stroke-dasharray', L + ' ' + L)
       .attr('stroke-dashoffset', L)
       .style('opacity', 1)
-      .transition('draw').duration(dur || ELASTIC)
+      .transition('draw').duration(dur || T_ENTER)
       .delay(delayFn ? delayFn(d, i) : 0)
-      .ease(d3.easeCubicInOut)
+      .ease(E_DRAW)
       .attr('stroke-dashoffset', 0)
       .on('end interrupt', function(){
         d3.select(this).attr('stroke-dasharray', null).attr('stroke-dashoffset', null);
@@ -1406,8 +1580,11 @@ function drawOn(sel, dur, delayFn){
 /* Resume from the value actually on screen, not a stored target. Caching the
    target meant an interrupted count restarted from a number the reader never
    saw, so fast scrolling made the digits jump. */
-function countTo(sel, accessor, fmt, dur){
-  sel.transition('count').duration(dur || ELASTIC).ease(d3.easeCubicOut)
+function countTo(sel, accessor, fmt, dur, delayFn){
+  /* Same curve and length as the marks these numbers label, so the digit and
+     the geometry arrive on the same frame instead of the number finishing first. */
+  sel.transition('count').duration(dur || T_ENTER).ease(E_VALUE)
+    .delay(delayFn || 0)
     .textTween(function(d, i){
       const shown = parseFloat(String(this.textContent).replace(/[^0-9.\-]/g, ''));
       const prev = Number.isFinite(shown) ? shown : 0;
@@ -1418,7 +1595,7 @@ function countTo(sel, accessor, fmt, dur){
 }
 
 const pct = v => Math.round(v) + '%';
-function show(sel, v, dur){ sel.transition('vis').duration(dur || FADE).attr('opacity', v); }
+function show(sel, v, dur){ fadeTo(sel, v, dur); }
 
 /* =====================================================================
    8. TREES — one d3.tree() layout drives all three
@@ -1507,12 +1684,15 @@ function setIcons(mode, animate){
     drawArt(layer, key, 1);
 
     if (animate === false || REDUCE){ old.remove(); return; }
-    const delay = i * 70;
-    layer.attr('opacity',0).attr('transform','scale(.86)')
-      .transition('icon').delay(delay).duration(560).ease(d3.easeCubicOut)
+    /* The old glyph leaves first and fast; the new one arrives from just under
+       full size, never from a point, so it reads as the same slot changing
+       identity rather than one icon popping over another. */
+    const delay = i * S_ROW;
+    layer.attr('opacity',0).attr('transform','scale(.94)')
+      .transition('icon').delay(delay + HANDOFF).duration(T_ENTER).ease(E_ENTER)
       .attr('opacity',1).attr('transform','scale(1)');
-    old.transition('icon').delay(delay).duration(380).ease(d3.easeCubicIn)
-      .attr('opacity',0).attr('transform','scale(1.14)')
+    old.transition('icon').delay(delay).duration(T_EXIT).ease(E_EXIT)
+      .attr('opacity',0).attr('transform','scale(1.04)')
       .remove();
   });
 }
@@ -1762,11 +1942,11 @@ function noteX(fi, twoUp){ return fi === 0 ? (twoUp ? CO_A_PAIR : CO_A_SOLO) : C
 
 function stageLayout(twoUp, converged, dur){
   const D = dur == null ? STAGE_D : dur;
-  stageFig.transition('stage').duration(D).ease(d3.easeCubicInOut)
+  stageFig.transition('stage').duration(D).ease(E_MOVE)
     .attr('transform',(o,i)=>`translate(${figX(i,twoUp)},${FIG_Y}) scale(${FIG_SCALE})`);
-  stageChip.transition('stage').duration(D).ease(d3.easeCubicInOut)
+  stageChip.transition('stage').duration(D).ease(E_MOVE)
     .attr('transform',(o,i)=>`translate(${figX(i,twoUp)},${CHIP_Y})`);
-  stageNote.transition('stage').duration(D).ease(d3.easeCubicInOut)
+  stageNote.transition('stage').duration(D).ease(E_MOVE)
     .attr('x', c => noteX(c.fi, twoUp));
 }
 
@@ -1964,14 +2144,14 @@ circles
     const sel = d3.select(this).attr('opacity',1);
     if (!REDUCE && !sel.property('__lift')){
       sel.property('__lift', true)
-        .transition('lift').duration(220).ease(d3.easeCubicOut)
+        .transition('lift').duration(T_TAP).ease(E_ENTER)
         .attr('r', hoverR(d) + 3.5);
     }
   })
   .on('mouseleave', function(ev,d){
     hideTip();
     const sel = d3.select(this).attr('opacity',baseOpacity).property('__lift', false);
-    if (!REDUCE) sel.transition('lift').duration(260).ease(d3.easeCubicOut).attr('r', hoverR(d));
+    if (!REDUCE) sel.transition('lift').duration(T_QUICK).ease(E_ENTER).attr('r', hoverR(d));
   });
 
 /* Focusable, so the five persona profiles are reachable without a mouse: tab
@@ -2049,8 +2229,8 @@ function showFocusRing(i){
       .attr('opacity',0);
   }
   focusRing.transition('ring')
-    .duration(travelling ? 320 : 260)
-    .ease(travelling ? d3.easeCubicInOut : d3.easeCubicOut)
+    .duration(travelling ? T_QUICK : T_TAP)
+    .ease(travelling ? E_MOVE : E_ENTER)
     .attr('x',target.x).attr('y',target.y)
     .attr('width',target.w).attr('height',target.h)
     .attr('opacity',1);
@@ -2110,14 +2290,14 @@ function focusColumn(id){
   focused = id;
   /* transform and opacity share ONE transition — two same-name transitions on
      the same selection cancel each other, which silently killed the lift */
-  iconG.transition('hover').duration(180)
+  iconG.transition('hover').duration(T_TAP).ease(E_ENTER)
     .attr('transform',(d,i)=> `translate(${COL_X[i]},${ICON_Y}) scale(${PERSONAS[i].id===id ? 1.06 : 1})`)
     .attr('opacity', (d,i)=> !id || PERSONAS[i].id===id ? 1 : .3);
-  iconRing.transition('hover').duration(180)
+  iconRing.transition('hover').duration(T_TAP).ease(E_ENTER)
     .attr('opacity',(p)=> p.id===id ? 1 : 0);
-  labelG.transition('hover').duration(180).attr('opacity', (d,i)=> !id || PERSONAS[i].id===id ? 1 : .3);
-  lobes.transition('hover').duration(180).attr('opacity', p => !id || p.id===id ? .85 : .25);
-  circles.transition('hover').duration(180)
+  labelG.transition('hover').duration(T_TAP).ease(E_ENTER).attr('opacity', (d,i)=> !id || PERSONAS[i].id===id ? 1 : .3);
+  lobes.transition('hover').duration(T_TAP).ease(E_ENTER).attr('opacity', p => !id || p.id===id ? .85 : .25);
+  circles.transition('hover').duration(T_TAP).ease(E_ENTER)
     .attr('opacity', d => !id ? baseOpacity : (d.persona===id ? .95 : baseOpacity*.25));
 }
 
@@ -2151,7 +2331,7 @@ const sim = d3.forceSimulation(NODES)
     circles.attr('cx',d=>d.x).attr('cy',d=>d.y);
     annos.attr('x',d=>d.x).attr('y',annoY);
   })
-  .on('end', () => { if (current === 'demo2') show(gAnno, 1, 400); });
+  .on('end', () => { if (current === 'demo2') show(gAnno, 1); });
 
 /* Under reduced motion the pack is solved synchronously and painted once
    rather than animating live for ~1.5s. */
@@ -2180,9 +2360,13 @@ function toDemographic(){
      as one motion rather than two — and staggered by demographic family, so
      the five groups arrive as a wave across the row instead of the whole cloud
      inflating at once. */
-  circles.transition('scene').duration(SETTLE).ease(d3.easeCubicInOut)
-    .delay(d => REDUCE ? 0 : d.fIndex * 55)
-    .attr('r', d=>r1(d)).attr('opacity', d=>d.count1?baseOpacity:0);
+  /* Opacity is NOT set here. render() owns it through the 'op' transition, and
+     two concurrently running transitions writing one attribute under different
+     names each tween from wherever the other left it on the previous frame, so
+     the bubbles flickered through the settle. */
+  circles.transition('scene').duration(SETTLE).ease(E_ENTER)
+    .delay(d => d.fIndex * S_ROW)
+    .attr('r', d=>r1(d));
   reheat(.9);
 }
 
@@ -2264,12 +2448,11 @@ function toGrid(fromDemo){
 
   circles.transition('scene')
     .duration(d => splitting ? (d.anchor ? SPLIT_A : SPLIT_B) : REGROUP)
-    .delay(d => (splitting && !d.anchor && !REDUCE) ? 180 : 0)
-    .ease(d3.easeCubicInOut)
+    .delay(d => (splitting && !d.anchor) ? SPLIT_LAG : 0)
+    .ease(E_CAMERA)                 // travels with the camera, so it moves like it
     .attr('cx', (d,i) => GRID_POS[i].x)
     .attr('cy', (d,i) => GRID_POS[i].y)
-    .attr('r',  d => r2(d))
-    .attr('opacity', baseOpacity);
+    .attr('r',  d => r2(d));       // opacity is render()'s 'op' -- see toDemographic
 
   /* Commit the model to the same coordinates the view is animating toward, so
      tooltips, annotations and every downstream measurement agree with what is
@@ -2302,13 +2485,13 @@ function renderStage(key, prev){
 
   // before a person is introduced they are present but unlit — the scene is
   // "two people" from the first frame, and each beat brings one of them forward
-  stageFig.transition('vis').duration(FADE)
+  stageFig.transition('vis').duration(T_ENTER).ease(E_ENTER)
     .attr('opacity', (o,i) => step >= 1 + i ? 1 : .32);
-  stageChip.transition('vis').duration(FADE)
+  stageChip.transition('vis').duration(T_ENTER).ease(E_ENTER)
     .attr('opacity', (o,i) => step >= 1 + i ? 1 : 0);
   // party colour drains away at the convergence — the reader watches party
   // stop being the useful signal
-  stageChip.select('rect').transition('vis').duration(STAGE_D).ease(d3.easeCubicInOut)
+  stageChip.select('rect').transition('vis').duration(STAGE_D).ease(E_MOVE)
     .attr('fill', o => converged ? '#6F6F6F' : o.chipColor);
 
   /* On a phone the callouts are dropped: the gutter either side of the figures
@@ -2317,21 +2500,22 @@ function renderStage(key, prev){
      prose. Losing them is what lets the segue crop tight and the figures read
      twice as large. */
   const visible = c => step >= 1 + c.fi && !MOBILE();
-  stageNote.transition('vis').duration(FADE)
-    .delay(c => (visible(c) && !converged) ? c.bi * 120 : 0)
+  stageNote.transition('vis').duration(T_ENTER).ease(E_ENTER)
+    .delay(c => (visible(c) && !converged) ? HANDOFF + c.bi * S_BEAT : 0)
     .attr('opacity', c => visible(c) ? 1 : 0);
 
-  stageLayout(twoUp, converged, fresh ? 0 : 700);
+  stageLayout(twoUp, converged, fresh ? 0 : STAGE_D);
 
   show(gNode, converged ? 1 : 0);
   show(gCard, step >= 4 ? 1 : 0);
-  /* Elastic overshoots past its target by design, which on a width is an
-     invalid negative rect and a console error on every play. Tween it by hand
-     and clamp: the card still springs, it just cannot spring inside out. */
+  /* Tweened by hand and clamped. The clamp dates from the elastic curve this
+     used to run on, which overshot into a negative width; E_ENTER cannot, but
+     the clamp costs nothing and keeps any future curve honest. The card opens
+     from its centre and the text follows once there is room for it. */
   fitCard();
   const full = cardMetrics().w;
   const cardW = step >= 4 ? full : 0;
-  cardRect.transition('scene').duration(ELASTIC).ease(SHAPE_EASE)
+  cardRect.transition('scene').duration(step >= 4 ? T_ENTER : T_EXIT).ease(step >= 4 ? E_ENTER : E_EXIT)
     .attrTween('width', function(){
       const a = +this.getAttribute('width') || 0;
       return t => Math.max(0, a + (cardW - a) * t);
@@ -2341,7 +2525,9 @@ function renderStage(key, prev){
       const b = step >= 4 ? STAGE_MID - full/2 : STAGE_MID;
       return t => a + (b - a) * t;
     });
-  cardText.transition('scene').duration(FADE).delay(step >= 4 ? 320 : 0)
+  cardText.transition('scene')
+    .duration(step >= 4 ? T_BASE : T_TAP).delay(step >= 4 ? T_QUICK : 0)
+    .ease(step >= 4 ? E_ENTER : E_EXIT)
     .attr('opacity', step >= 4 ? 1 : 0);
 }
 
@@ -2385,7 +2571,7 @@ function render(key){
     setRowLabels(); setLabels(labelMode || 'demo'); styleAnnos(); fitChips(); placeOutcome();
     colTextMode = null;                    // force the table to rebuild at the new step
   }
-  svg.transition('frame').duration(CAMERA).ease(d3.easeCubicInOut).attr('viewBox', frame);
+  svg.transition('frame').duration(CAMERA).ease(E_CAMERA).attr('viewBox', frame);
 
   // ---- the segue owns the stage; everything else stays hidden ----
   if (stageScene){
@@ -2396,7 +2582,7 @@ function render(key){
        leave the demographic cloud sitting behind the two figures. Cancel the
        layout's claim on these circles before making our own. */
     circles.interrupt('scene').interrupt('lift')
-      .transition('op').duration(FADE).attr('opacity', 0);
+      .transition('op').duration(T_EXIT).ease(E_EXIT).attr('opacity', 0);
     [gTitle,gTree,gMini,gIcon,gLabels,gRows,gLobe,gGhost,gOut,gBars,gText,gBrace,gLegend,gAnno,gStamp]
       .forEach(g => show(g, 0));
     hits.style('pointer-events','none');
@@ -2408,8 +2594,11 @@ function render(key){
   // ---- trees draw themselves on the first time the data appears ----
   if (!treesDrawn && demoScene){
     treesDrawn = true;
-    drawOn(treePaths, ELASTIC);
-    drawOn(gMini.selectAll('path'), ELASTIC);
+    /* from the trunk outward: the centre arm draws first and each pair either
+       side of it a beat later, so the tree fans open instead of appearing
+       everywhere at once */
+    drawOn(treePaths, T_ENTER, (d, i) => HANDOFF + Math.abs(i - (treePaths.size() - 1) / 2) * S_BEAT);
+    drawOn(gMini.selectAll('path'), T_ENTER, () => HANDOFF);
     gMini.attr('opacity',1);
   }
 
@@ -2417,7 +2606,7 @@ function render(key){
   show(gTitle, 1);
   show(gIcon, 1); show(gLabels, 1);
   show(gMini,   demoScene ? 1 : 0);
-  show(gRows,   colScene ? 1 : 0, FADE);
+  show(gRows,   colScene ? 1 : 0);
   show(gLobe,   lobeScene ? 1 : 0);
   show(gGhost,  key === 'final' ? 1 : 0);
   /* "The faint outlines show where each persona started" — so let the reader
@@ -2425,7 +2614,7 @@ function render(key){
   if (key === 'final' && prev !== 'final' && !REDUCE){
     gGhost.selectAll('path')
       .interrupt('ghost').attr('opacity',0)
-      .transition('ghost').duration(540).delay((d,i)=>260 + i*90).ease(d3.easeCubicOut)
+      .transition('ghost').duration(T_ENTER).delay((d,i)=>T_QUICK + i*S_BEAT).ease(E_ENTER)
       .attr('opacity',.85);
   }
   show(gOut,    outScene ? 1 : 0);
@@ -2456,24 +2645,23 @@ function render(key){
   // ---- icon + label identity swap at the segmentation break ----
   if (demoScene && gridMode !== false){ setIcons('demo'); setLabels('demo'); }
   if (colScene  && gridMode !== true ){ setIcons('persona'); setLabels('persona'); }
-  gLabels.selectAll('.pshare').transition('vis').duration(FADE)
-    .attr('opacity', lobeScene ? 1 : 0);
+  fadeTo(gLabels.selectAll('.pshare'), lobeScene ? 1 : 0);
   if (lobeScene){
     countTo(gLabels.selectAll('.pshare'),
       (d,i)=> [PERSONAS[i].share, PERSONAS[i].share2, PERSONAS[i].share3][wave], pct);
   }
 
   // ---- the teal rings: stroke-width grows, it does not fade ----
-  circles.transition('ring').duration(FADE)
+  circles.transition('ring').duration(T_BASE).ease(E_ENTER)
     .attr('stroke-width', d => (key === 'demo2' && d.ring) ? 8 : 0);
 
   // ---- brace draw-on ----
-  if (key === 'likelihood'){ drawOn(bracePaths, ELASTIC); countTo(braceNum, () => REACHABLE, pct); }
+  if (key === 'likelihood'){ drawOn(bracePaths, T_ENTER, () => HANDOFF); countTo(braceNum, () => REACHABLE, pct); }
   else braceNum.text('');   // blank while hidden so it re-counts on return
-  treePaths.transition('vis').duration(FADE)
+  treePaths.transition('vis').duration(T_BASE).ease(E_ENTER)
     .attr('stroke-width', (d,i) => (key === 'likelihood' && i>=1 && i<=3) ? 2.6 : 1)
     .style('opacity',   (d,i) => (key === 'likelihood' && (i===0||i===4)) ? .3 : 1);
-  gLabels.selectAll('.pname').transition('vis').duration(FADE)
+  gLabels.selectAll('.pname').transition('vis').duration(T_BASE).ease(E_ENTER)
     .attr('fill', (d,i) => (key === 'likelihood' && (i===0||i===4)) ? '#6F6F6F' : '#212E36');
 
   // ---- layout ----
@@ -2500,37 +2688,43 @@ function render(key){
        beats — the bloom, and the two wave shifts. Using it for the half-depth
        retreat that makes room for the table just made the shrink wobble. */
     const reveal = key === 'named' || key === 'shift' || key === 'final';
-    lobes.transition('scene').duration(reveal ? ELASTIC : 700)
-      .ease(reveal ? VALUE_EASE : d3.easeCubicInOut)
+    lobes.transition('scene').duration(T_ENTER)
+      .ease(reveal ? E_VALUE : E_MOVE)
       .attr('d',(p,i)=>lobeD(i, shareOf(p)*depth))
       .attr('opacity', p => (key==='likelihood' && (p.id==='inst'||p.id==='sovr')) ? .45 : .85);
     // the share rides at each lobe's tip — depth IS the number, so they travel together
-    gLabels.selectAll('.pshare').transition('scene').duration(reveal ? ELASTIC : 700)
-      .ease(reveal ? VALUE_EASE : d3.easeCubicInOut)
+    gLabels.selectAll('.pshare').transition('scene').duration(T_ENTER)
+      .ease(reveal ? E_VALUE : E_MOVE)
       .attr('y', (d,i) => LOBE_Y0 + areaY(shareOf(PERSONAS[i]) * depth) + 20*TK);
   } else {
-    lobes.transition('scene').duration(FADE).attr('d',(p,i)=>lobeD(i,0));
+    lobes.transition('scene').duration(T_QUICK).ease(E_EXIT).attr('d',(p,i)=>lobeD(i,0));
   }
 
   // ---- outcome band ----
   if (outScene){
     const v = OUTCOME.v[wave === 0 ? 0 : wave];
     if (prev !== 'shift' && prev !== 'final') outPath.attr('d', outD(0));
-    outPath.transition('scene').duration(ELASTIC).ease(VALUE_EASE).attr('d', outD(v));
-    outLabel.transition('scene').duration(ELASTIC).ease(VALUE_EASE).attr('y', outY(v) + 32);
+    outPath.transition('scene').duration(T_ENTER).ease(E_VALUE).attr('d', outD(v));
+    outLabel.transition('scene').duration(T_ENTER).ease(E_VALUE).attr('y', outY(v) + 32);
     countTo(outLabel, () => v, pct);
   }
 
   // ---- bars ----
-  gBars.selectAll('.fill').transition('scene').duration(ELASTIC).ease(d3.easeCubicInOut)
+  /* bars and their numbers share E_VALUE and T_ENTER, and each bar follows the
+     one to its left by a row beat, so the row reads left to right with the
+     personas above it */
+  gBars.selectAll('.fill').transition('scene').duration(T_ENTER).ease(E_VALUE)
+    .delay((p,i) => i * S_ROW)
     .attr('width', p => ['likelihood','barriers','interventions'].includes(key) ? (p.score/10)*BAR_W : 0);
   if (['likelihood','barriers','interventions'].includes(key))
-    countTo(barNum, p => p.score, v => v.toFixed(1));
+    countTo(barNum, p => p.score, v => v.toFixed(1), null, (p,i) => i * S_ROW);
 
   // ---- table ----
   if (tableScene) setColText(key === 'barriers' ? 'barriers' : 'interventions');
 
-  circles.transition('op').duration(FADE)
+  circles.transition('op')
+    .duration(d => (demoScene && !d.count1) ? T_EXIT : T_ENTER)
+    .easeVarying(d => (demoScene && !d.count1) ? E_EXIT : E_ENTER)
     .attr('opacity', d => (demoScene && !d.count1) ? 0 : baseOpacity);
 }
 
@@ -2540,15 +2734,7 @@ const titleText = gTitle.append('text')
   .attr('fill','#212E36').attr('opacity',1);
 
 // crossfade rather than hard-swap — the reference snaps this and it reads cheap
-function setTitle(txt){
-  if (titleText.text() === txt) return;
-  if (REDUCE){ titleText.text(txt); return; }
-  titleText.transition('title').duration(200).attr('opacity',0)
-    .on('end', function(){
-      d3.select(this).text(txt)
-        .transition('title').duration(280).attr('opacity',1);
-    });
-}
+function setTitle(txt){ swapTitle(titleText, txt); }
 
 /* An IntersectionObserver callback only reports steps whose intersection
    STATE changed. Choosing the winner from that batch alone picks the wrong
